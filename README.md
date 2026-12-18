@@ -1,4 +1,4 @@
-# Omarchy Override Clock (My Clock)
+# Omarchy Clock Overrider (My Clock)
 
 A downstream clone of Omarchy's built-in `omarchy.clock`, published as a
 standalone bar-widget plugin with the plugin id `zm.clock`.
