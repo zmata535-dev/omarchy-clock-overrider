@@ -1,6 +1,8 @@
 import QtQuick
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -36,18 +38,78 @@ BarWidget {
   property color randomBlinkColor: "#ffffff"
   property color randomNativeBlinkColor: "#ffffff"
   property int randomSelectedMode: 0
+  property string themeBarTextHex: ""
+  property bool dimItHideBarEnabled: false
+  readonly property bool floatMode: root.setting("float_mode", "off") === "on"
+  readonly property bool floatEnabled: root.floatMode || root.dimItHideBarEnabled
+  readonly property bool floatingClockVisible: Boolean(root.floatEnabled && root.bar && root.bar.barHidden === true)
+  property bool floatingCursorValid: false
+  property real floatingCursorX: -1
+  property real floatingCursorY: -1
+
+  function updateDimItHideBar(rawText) {
+    try {
+      var parsed = JSON.parse(String(rawText || ""))
+      root.dimItHideBarEnabled = Boolean(parsed && parsed.hideBarEnabled === true)
+    } catch (e) {
+      root.dimItHideBarEnabled = false
+    }
+  }
+
+  FileView {
+    id: dimItConfigFile
+    path: Quickshell.env("HOME") + "/.config/omarchy/dim-it.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.updateDimItHideBar(text())
+    onLoadFailed: root.dimItHideBarEnabled = false
+  }
+
+  function updateThemeBarText(rawText) {
+    root.themeBarTextHex = ""
+    var lines = String(rawText || "").split(/\r?\n/)
+    var inBar = false
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i]
+      var sec = line.match(/^\s*\[([^\]]+)\]/)
+      if (sec) {
+        inBar = (sec[1].trim() === "bar")
+        continue
+      }
+      if (inBar) {
+        var m = line.match(/^\s*text\s*=\s*"([^"]+)"/)
+        if (m) {
+          root.themeBarTextHex = m[1].trim()
+          return
+        }
+      }
+    }
+  }
+
+  FileView {
+    id: themeShellToml
+    path: Quickshell.env("HOME") + "/.local/state/omarchy/current/theme/shell.toml"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.updateThemeBarText(text())
+    onLoadFailed: root.themeBarTextHex = ""
+  }
+
   property color clockForeground: {
     var normalForeground = root.bar ? root.bar.barForeground : Commons.Color.bar.text
+    var blinkThemeForeground = root.themeBarTextHex !== "" ? root.themeBarTextHex : normalForeground
     if (blinkMode === 15) {
-      if (randomSelectedMode === 1) return blinkPhase === 1 ? "#000000" : normalForeground
-      if (randomSelectedMode === 2) return blinkPhase === 1 ? "#404040" : normalForeground
+      if (randomSelectedMode === 1) return blinkPhase === 1 ? "#000000" : blinkThemeForeground
+      if (randomSelectedMode === 2) return blinkPhase === 1 ? "#404040" : blinkThemeForeground
       if (randomSelectedMode === 3) return blinkPhase === 1 ? "#000000" : "#404040"
       if (randomSelectedMode === 4) return blinkPhase === 1 ? "#000000" : "#B0B0B0"
       if (randomSelectedMode === 5) return blinkPhase === 1 ? "#808080" : "#404040"
       if (randomSelectedMode === 6) return blinkPhase === 1 ? "#B0B0B0" : "#404040"
       if (randomSelectedMode === 7) return blinkPhase === 1 ? "#808080" : "#000000"
       if (randomSelectedMode === 8) return blinkPhase === 1 ? "#00000000" : "#808080"
-      if (randomSelectedMode === 9) return blinkPhase === 1 ? "#00000000" : normalForeground
+      if (randomSelectedMode === 9) return blinkPhase === 1 ? "#00000000" : blinkThemeForeground
       if (randomSelectedMode === 10) return blinkPhase === 1 ? "#00000000" : "#000000"
       if (randomSelectedMode === 11) return blinkPhase === 1 ? "#00000000" : "#B0B0B0"
       if (randomSelectedMode === 12) return blinkPhase === 1 ? "#00000000" : "#404040"
@@ -69,7 +131,7 @@ BarWidget {
     if (blinkMode === 8 && blinkPhase === 1) return "#00000000"
     if (blinkMode === 8 && blinkPhase === 2) return "#808080"
     if (blinkMode === 9 && blinkPhase === 1) return "#00000000"
-    if (blinkMode === 9 && blinkPhase === 2) return normalForeground
+    if (blinkMode === 9 && blinkPhase === 2) return blinkThemeForeground
     if (blinkMode === 10 && blinkPhase === 1) return "#00000000"
     if (blinkMode === 10 && blinkPhase === 2) return "#000000"
     if (blinkMode === 11 && blinkPhase === 1) return "#00000000"
@@ -81,7 +143,7 @@ BarWidget {
     if (blinkMode === 14 && blinkPhase === 1) return randomNativeBlinkColor
     if (blinkMode === 14 && blinkPhase === 2) return randomBlinkColor
     if (blinkMode === 15 && (blinkPhase === 1 || blinkPhase === 2)) return randomBlinkColor
-    return normalForeground
+    return blinkMode > 0 ? blinkThemeForeground : normalForeground
   }
   Behavior on clockForeground {
     ColorAnimation {
@@ -166,8 +228,11 @@ BarWidget {
   }
 
   function pickRandomNativeBlinkColor() {
+    var themeFg = root.themeBarTextHex !== ""
+      ? root.themeBarTextHex
+      : (root.bar ? root.bar.barForeground : Commons.Color.bar.text)
     var palette = [
-      root.bar ? root.bar.barForeground : Commons.Color.bar.text,
+      themeFg,
       "#B0B0B0",
       "#808080",
       "#404040",
@@ -213,6 +278,18 @@ BarWidget {
     root.settings = entry
     if (root.bar && root.bar.shell && typeof root.bar.shell.updateEntryInline === "function")
       root.bar.shell.updateEntryInline(root.moduleName, entry)
+  }
+
+  function setFloatMode(mode) {
+    var nextMode = String(mode || "").toLowerCase()
+    if (nextMode !== "on" && nextMode !== "off") return false
+    if (!root.bar || !root.bar.shell || typeof root.bar.shell.updateEntryInline !== "function") return false
+    var entry = { id: root.moduleName }
+    for (var key in root.settings) if (key !== "id") entry[key] = root.settings[key]
+    entry.float_mode = nextMode
+    root.settings = entry
+    root.bar.shell.updateEntryInline(root.moduleName, entry)
+    return true
   }
 
   function formatted(date) {
@@ -266,11 +343,22 @@ BarWidget {
     if ("hostWidget" in target) target.hostWidget = root
   }
 
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  implicitWidth: root.floatingClockVisible ? 0 : button.implicitWidth
+  implicitHeight: root.floatingClockVisible ? 0 : button.implicitHeight
 
   onBarChanged: injectPanel()
   onSettingsChanged: injectPanel()
+
+  Connections {
+    target: root.bar
+    function onBarHiddenChanged() {
+      if (!root.bar) return
+      if (!root.bar.barHidden && root.floatMode)
+        root.setFloatMode("off")
+      else if (root.bar.barHidden && root.dimItHideBarEnabled && !root.floatMode)
+        root.setFloatMode("on")
+    }
+  }
 
   SystemClock {
     id: clock
@@ -298,6 +386,7 @@ BarWidget {
     function setBlinkModeWithDuration(mode: int, phaseDurationSeconds: int): void {
       root.setBlinkMode(mode, phaseDurationSeconds, phaseDurationSeconds)
     }
+    function setFloatMode(mode: string): string { return root.setFloatMode(mode) ? "ok" : "invalid mode" }
     function toggleWeekStart(): void { root.toggleWeekStart() }
     function open(): void { root.open() }
     function close(): void { root.close() }
@@ -309,6 +398,7 @@ BarWidget {
   WidgetButton {
     id: button
     anchors.fill: parent
+    visible: !root.floatingClockVisible
     bar: root.bar
     foreground: root.clockForeground
     text: root.vertical ? "" : root.displayText
@@ -342,6 +432,118 @@ BarWidget {
             ? button.fontSize * 0.9
             : button.fontSize
           color: button.foreground
+        }
+      }
+    }
+  }
+
+  Process {
+    id: cursorPosProc
+    command: ["hyprctl", "cursorpos"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var parts = String(text || "").trim().split(",")
+        if (parts.length === 2) {
+          var cx = Number(parts[0].trim())
+          var cy = Number(parts[1].trim())
+          if (!isNaN(cx) && !isNaN(cy)) {
+            root.floatingCursorX = cx
+            root.floatingCursorY = cy
+            root.floatingCursorValid = true
+            return
+          }
+        }
+        root.floatingCursorValid = false
+      }
+    }
+  }
+
+  Timer {
+    id: cursorPosTimer
+    interval: 100
+    repeat: true
+    running: root.floatingClockVisible
+    onRunningChanged: {
+      if (!running) root.floatingCursorValid = false
+      else if (!cursorPosProc.running) cursorPosProc.running = true
+    }
+    onTriggered: {
+      if (!cursorPosProc.running) cursorPosProc.running = true
+    }
+  }
+
+  Variants {
+    model: Quickshell.screens
+
+    PanelWindow {
+      id: floatingClockWindow
+      required property var modelData
+
+      screen: modelData
+      visible: root.floatingClockVisible
+      color: "transparent"
+      anchors { top: true; bottom: true; left: true; right: true }
+      exclusionMode: ExclusionMode.Ignore
+
+      WlrLayershell.layer: WlrLayer.Overlay
+      WlrLayershell.namespace: "zm.clock.floating"
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+      mask: Region {}
+
+      Item {
+        id: floatingClockCard
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 0
+        readonly property real baseRadius: 11
+        readonly property real cornerRadius: Math.min(baseRadius, height / 2)
+        width: floatingClockText.implicitWidth + 2 * Math.max(0, button.scaledHorizontalMargin - 2) + 2 * cornerRadius
+        height: Math.max(button.implicitHeight - 6, floatingClockText.implicitHeight + 2)
+        readonly property bool pointerInside: root.floatingCursorValid
+          && root.floatingCursorX >= modelData.x + x
+          && root.floatingCursorX <= modelData.x + x + width
+          && root.floatingCursorY >= modelData.y + y
+          && root.floatingCursorY <= modelData.y + y + height
+        opacity: pointerInside ? 0 : 1
+
+        Behavior on opacity {
+          NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+        }
+
+        Shape {
+          anchors.fill: parent
+          preferredRendererType: Shape.CurveRenderer
+
+          ShapePath {
+            id: floatingClockPath
+            readonly property real r: floatingClockCard.cornerRadius
+            readonly property real w: floatingClockCard.width
+            readonly property real h: floatingClockCard.height
+
+            fillColor: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.69)
+            strokeColor: Commons.Color.popups.border
+            strokeWidth: 0.5
+            joinStyle: ShapePath.RoundJoin
+
+            startX: 0
+            startY: 0
+            PathArc { x: floatingClockPath.r; y: floatingClockPath.r; radiusX: floatingClockPath.r; radiusY: floatingClockPath.r; direction: PathArc.Clockwise }
+            PathLine { x: floatingClockPath.r; y: floatingClockPath.h - floatingClockPath.r }
+            PathArc { x: 2 * floatingClockPath.r; y: floatingClockPath.h; radiusX: floatingClockPath.r; radiusY: floatingClockPath.r; direction: PathArc.Counterclockwise }
+            PathLine { x: floatingClockPath.w - 2 * floatingClockPath.r; y: floatingClockPath.h }
+            PathArc { x: floatingClockPath.w - floatingClockPath.r; y: floatingClockPath.h - floatingClockPath.r; radiusX: floatingClockPath.r; radiusY: floatingClockPath.r; direction: PathArc.Counterclockwise }
+            PathLine { x: floatingClockPath.w - floatingClockPath.r; y: floatingClockPath.r }
+            PathArc { x: floatingClockPath.w; y: 0; radiusX: floatingClockPath.r; radiusY: floatingClockPath.r; direction: PathArc.Clockwise }
+          }
+        }
+
+        Text {
+          id: floatingClockText
+          anchors.centerIn: parent
+          anchors.verticalCenterOffset: -1
+          text: root.displayText
+          color: root.clockForeground
+          font.family: root.bar && root.bar.fontFamily ? root.bar.fontFamily : Style.font.family
+          font.pixelSize: button.fontSize
         }
       }
     }
