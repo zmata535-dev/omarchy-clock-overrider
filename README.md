@@ -1,7 +1,7 @@
 # Omarchy Clock Overrider (My Clock)
 
 A downstream clone of Omarchy's built-in `omarchy.clock`, published as a
-standalone bar-widget plugin with the plugin id `zm.clock`.
+standalone bar-widget plugin with the plugin id `io.github.zmata535-dev.clock`.
 
 The upstream source lives in [`shell/plugins/panels/clock/`](https://github.com/omacom/omarchy/tree/quattro/shell/plugins/panels/clock/)
 inside [omacom/omarchy](https://github.com/omacom/omarchy). This repository
@@ -21,7 +21,7 @@ the relationship to `omarchy.clock`.
 The clone retains the upstream calendar, format cycling, week-start setting,
 and lifetime/year progress features. Its `moduleName` remains `omarchy.clock`
 so it continues to use the built-in clock's saved settings. Its plugin id and
-IPC target are `zm.clock`; use that target for clone-specific commands such as
+IPC target are `io.github.zmata535-dev.clock`; use that target for clone-specific commands such as
 blink control. Enable it as a replacement for the built-in widget rather than
 loading both at once.
 
@@ -34,8 +34,8 @@ built-in clock while retaining its bar placement and settings:
 omarchy plugin add https://github.com/zmata535-dev/omarchy-override-clock.git --enable
 ```
 
-If Omarchy already has a `zm.clock` plugin installed, update that existing
-checkout with `omarchy plugin update zm.clock`.
+If Omarchy already has a `io.github.zmata535-dev.clock` plugin installed, update that existing
+checkout with `omarchy plugin update io.github.zmata535-dev.clock`.
 
 ## Dependencies and integrations
 
@@ -57,7 +57,7 @@ checkout with `omarchy plugin update zm.clock`.
 
 ## Blink modes
 
-Call `omarchy-shell zm.clock setBlinkMode <mode>` to start a mode with its
+Call `omarchy-shell io.github.zmata535-dev.clock setBlinkMode <mode>` to start a mode with its
 default one-second phases. `setBlinkModeWithDuration <mode> <seconds>` applies
 the same positive whole-second duration to both phases. Mode `0` stops blinking
 and restores the normal bar color. The QML `setBlinkMode` function accepts

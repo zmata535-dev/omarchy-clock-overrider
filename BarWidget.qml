@@ -378,7 +378,7 @@ BarWidget {
   }
 
   IpcHandler {
-    target: "zm.clock"
+    target: "io.github.zmata535-dev.clock"
 
     function refresh(): void { root.broadcast("refresh") }
     function cycleFormat(): void { root.cycleFormat() }
@@ -486,7 +486,7 @@ BarWidget {
       exclusionMode: ExclusionMode.Ignore
 
       WlrLayershell.layer: WlrLayer.Overlay
-      WlrLayershell.namespace: "zm.clock.floating"
+      WlrLayershell.namespace: "io.github.zmata535-dev.clock.floating"
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       mask: Region {}
 
